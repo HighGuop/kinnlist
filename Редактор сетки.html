@@ -1,0 +1,1035 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Редактор сетки</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600&family=Playfair+Display:wght@400;700&family=Roboto+Slab:wght@400;700&family=Oswald:wght@400;700&family=Russo+One&family=Comfortaa:wght@400;700&family=Pacifico&family=Lobster&family=Caveat:wght@400;700&family=Marck+Script&family=Amatic+SC:wght@400;700&family=Press+Start+2P&family=Roboto+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: canvas stage on a faint drafting-dot ground (left), tool panel (right); stacks on phones. */
+:root{
+  --bg:#eceff4; --surface:#ffffff; --field:#f5f7fa; --ink:#151a22; --muted:#586174; --line:#d2d8e1;
+  --accent:#1f5bff; --accent-ink:#ffffff; --stage:#dde2ea; --dot:#bcc4d1; --danger:#c62f3a;
+  --chk1:#ffffff; --chk2:#d9dde4;
+  --f-display:"Space Grotesk",system-ui,sans-serif;
+  --f-body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101318; --surface:#181d24; --field:#10141a; --ink:#e9edf3; --muted:#9aa4b4; --line:#2b323d;
+    --accent:#6d96ff; --accent-ink:#0b1020; --stage:#0c0f13; --dot:#262d38; --danger:#ff7a84;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101318; --surface:#181d24; --field:#10141a; --ink:#e9edf3; --muted:#9aa4b4; --line:#2b323d;
+  --accent:#6d96ff; --accent-ink:#0b1020; --stage:#0c0f13; --dot:#262d38; --danger:#ff7a84;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:14px/1.45 var(--f-body);
+  padding-block:16px 40px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+.app{max-width:1280px; margin:0 auto; display:grid; gap:16px}
+
+.top{display:flex; flex-wrap:wrap; align-items:center; gap:8px 8px}
+.top h1{font:600 20px/1.2 var(--f-display); margin:0 auto 0 0; letter-spacing:-.01em}
+
+.btn{
+  font:500 13px/1 var(--f-body); color:var(--ink); background:var(--surface);
+  border:1px solid var(--line); border-radius:6px; padding:0 12px; min-height:34px;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;
+}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:disabled{opacity:.42; cursor:not-allowed}
+.btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08)}
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, canvas:focus-visible{
+  outline:2px solid var(--accent); outline-offset:2px;
+}
+
+.layout{display:grid; grid-template-columns:minmax(0,1fr) 352px; gap:16px; align-items:start}
+.stagewrap{position:sticky; top:16px; min-width:0}
+.stage{
+  display:flex; overflow:auto; padding:20px; min-height:260px;
+  background-color:var(--stage);
+  background-image:radial-gradient(var(--dot) 1px, transparent 1.3px);
+  background-size:18px 18px;
+  border:1px solid var(--line); border-radius:8px;
+}
+.stage.drop{outline:2px dashed var(--accent); outline-offset:-6px}
+.holder{margin:auto; flex:none}
+canvas#cv{
+  display:block; cursor:cell; touch-action:pan-x pan-y pinch-zoom;
+  box-shadow:0 1px 3px rgba(0,0,0,.22), 0 10px 28px rgba(0,0,0,.14);
+}
+canvas#cv.transp{
+  background-color:var(--chk1);
+  background-image:conic-gradient(var(--chk2) 25%, var(--chk1) 0 50%, var(--chk2) 0 75%, var(--chk1) 0);
+  background-size:16px 16px;
+}
+.zoombar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px}
+.zoombar .zl{min-width:48px; text-align:center; font-variant-numeric:tabular-nums; color:var(--muted)}
+.status{margin-left:auto; min-height:18px; font-size:12px; color:var(--muted)}
+.hint{margin:8px 0 0; font-size:12px; color:var(--muted); max-width:70ch}
+
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:8px; min-width:0}
+.panel section{padding:14px 16px; display:grid; gap:12px; min-width:0}
+.panel section + section{border-top:1px solid var(--line)}
+.panel h2{
+  font:600 11px/1 var(--f-display); letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); margin:0;
+}
+fieldset{border:0; margin:0; padding:0; min-width:0; display:grid; gap:12px}
+fieldset:disabled{opacity:.5}
+.row{display:grid; grid-template-columns:1fr 1fr; gap:10px; min-width:0}
+.f{display:grid; gap:4px; font-size:12px; color:var(--muted); min-width:0}
+.f > span.t{display:flex; justify-content:space-between; gap:8px}
+.f output{font-variant-numeric:tabular-nums; color:var(--ink)}
+input[type=number], input[type=text], select, textarea{
+  font:inherit; font-size:14px; color:var(--ink); background:var(--field);
+  border:1px solid var(--line); border-radius:6px; padding:6px 8px; width:100%; min-width:0;
+}
+textarea{resize:vertical; min-height:56px}
+input[type=color]{
+  width:100%; height:34px; padding:2px; background:var(--field);
+  border:1px solid var(--line); border-radius:6px; cursor:pointer;
+}
+input[type=range]{width:100%; accent-color:var(--accent); margin:0}
+.pair{display:grid; grid-template-columns:1fr 64px; gap:10px; align-items:center}
+.chk{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); cursor:pointer}
+.chk input{accent-color:var(--accent); width:16px; height:16px; margin:0}
+.row > .chk{align-self:end; min-height:34px}
+.btns{display:flex; flex-wrap:wrap; gap:8px}
+.selinfo{margin:0; font-size:13px; line-height:1.4}
+.note{margin:0; font-size:12px; color:var(--muted)}
+.imgname{font-size:12px; color:var(--muted); overflow-wrap:anywhere}
+.fallback{display:grid; gap:8px}
+.fallback img{max-width:100%; border:1px solid var(--line); border-radius:6px; background:var(--chk2)}
+
+@media (max-width:880px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .stagewrap{position:static}
+  .stage{padding:12px}
+}
+@media (prefers-reduced-motion: no-preference){
+  .btn{transition:border-color .12s, filter .12s}
+}
+</style>
+
+<div class="app">
+  <header class="top">
+    <h1>Редактор сетки</h1>
+    <button class="btn" id="undo" type="button" disabled>Отменить</button>
+    <button class="btn" id="redo" type="button" disabled>Повторить</button>
+    <button class="btn primary" id="export2" type="button">Сохранить PNG</button>
+  </header>
+
+  <div class="layout">
+    <div class="stagewrap">
+      <div class="stage" id="stage">
+        <div class="holder"><canvas id="cv" tabindex="0" aria-label="Сетка"></canvas></div>
+      </div>
+      <div class="zoombar">
+        <button class="btn" id="zout" type="button" aria-label="Уменьшить">−</button>
+        <span class="zl" id="zl">100%</span>
+        <button class="btn" id="zin" type="button" aria-label="Увеличить">+</button>
+        <button class="btn" id="z100" type="button">100%</button>
+        <button class="btn" id="zfit" type="button">Вписать</button>
+        <span class="status" id="status" aria-live="polite"></span>
+      </div>
+      <p class="hint">Клик по клетке выбирает её. Тяни мышью или держи Shift, чтобы выбрать несколько. Картинку можно перетащить на клетку или вставить из буфера (Ctrl+V). Стрелки двигают выделение, Delete очищает содержимое.</p>
+    </div>
+
+    <aside class="panel">
+      <section>
+        <h2>Сетка</h2>
+        <div class="row">
+          <label class="f"><span class="t">Столбцы</span><input id="cols" type="number" min="1" max="40" step="1" inputmode="numeric"></label>
+          <label class="f"><span class="t">Строки</span><input id="rows" type="number" min="1" max="40" step="1" inputmode="numeric"></label>
+        </div>
+        <div class="row">
+          <label class="f"><span class="t">Ширина клетки, px</span><input id="cw" type="number" min="20" max="800" step="10" inputmode="numeric"></label>
+          <label class="f"><span class="t">Высота клетки, px</span><input id="ch" type="number" min="20" max="800" step="10" inputmode="numeric"></label>
+        </div>
+        <label class="chk"><input id="sq" type="checkbox"> Квадратные клетки</label>
+      </section>
+
+      <section>
+        <h2>Линии и фон</h2>
+        <div class="f">
+          <span class="t">Толщина линий, px</span>
+          <div class="pair">
+            <input id="lw" type="range" min="0" max="40" step="1">
+            <input id="lwn" type="number" min="0" max="40" step="1" inputmode="numeric">
+          </div>
+        </div>
+        <div class="row">
+          <label class="f"><span class="t">Цвет линий</span><input id="lc" type="color"></label>
+          <label class="f"><span class="t">Цвет фона</span><input id="bgc" type="color"></label>
+        </div>
+        <label class="chk"><input id="outer" type="checkbox"> Внешняя рамка</label>
+        <label class="chk"><input id="transp" type="checkbox"> Прозрачный фон при сохранении</label>
+      </section>
+
+      <section>
+        <h2>Цветной слой поверх всего</h2>
+        <label class="chk"><input id="ovOn" type="checkbox"> Включить слой</label>
+        <div class="row">
+          <label class="f"><span class="t">Цвет слоя</span><input id="ovc" type="color"></label>
+          <label class="f"><span class="t">Плотность <output id="ovout"></output></span><input id="ova" type="range" min="0" max="100" step="1"></label>
+        </div>
+        <p class="note">Слой ложится поверх картинок, линий и текста и попадает в PNG.</p>
+      </section>
+
+      <section>
+        <h2>Клетки</h2>
+        <p class="selinfo" id="selinfo"></p>
+        <div class="btns">
+          <button class="btn" id="merge" type="button">Объединить</button>
+          <button class="btn" id="unmerge" type="button">Разъединить</button>
+          <button class="btn" id="clear" type="button">Очистить</button>
+          <button class="btn" id="selall" type="button">Выбрать все</button>
+        </div>
+        <label class="chk"><input id="rangeMode" type="checkbox"> Тап добавляет клетки к выделению</label>
+        <p class="note">При объединении остаётся содержимое первой заполненной клетки.</p>
+
+        <fieldset id="cellFs">
+          <label class="f"><span class="t">Текст по центру</span><textarea id="text" rows="2" placeholder="Напиши что-нибудь"></textarea></label>
+          <label class="chk"><input id="auto" type="checkbox"> Подбирать размер шрифта под клетку</label>
+          <label class="f"><span class="t">Размер шрифта <output id="fsout"></output></span><input id="fs" type="range" min="8" max="300" step="1"></label>
+          <div class="row">
+            <label class="f"><span class="t">Цвет текста</span><input id="tc" type="color"></label>
+            <label class="chk"><input id="bold" type="checkbox"> Жирный</label>
+          </div>
+          <label class="f"><span class="t">Шрифт</span>
+            <select id="font">
+              <optgroup label="Системные">
+                <option value="sans">Inter</option>
+                <option value="serif">Georgia (с засечками)</option>
+                <option value="mono">Моноширинный</option>
+                <option value="hand">Рукописный</option>
+              </optgroup>
+              <optgroup label="Google Fonts (с кириллицей)">
+                <option value="playfair">Playfair Display</option>
+                <option value="slab">Roboto Slab</option>
+                <option value="oswald">Oswald</option>
+                <option value="russo">Russo One</option>
+                <option value="comfortaa">Comfortaa</option>
+                <option value="pacifico">Pacifico</option>
+                <option value="lobster">Lobster</option>
+                <option value="caveat">Caveat</option>
+                <option value="marck">Marck Script</option>
+                <option value="amatic">Amatic SC</option>
+                <option value="pixel">Press Start 2P</option>
+                <option value="robotomono">Roboto Mono</option>
+              </optgroup>
+            </select>
+          </label>
+          <div class="btns">
+            <label class="btn" for="fontfile">Загрузить свой шрифт</label>
+            <input id="fontfile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
+          </div>
+          <p class="note">TTF, OTF, WOFF или WOFF2. Файл шрифта можно перетащить прямо на сетку. Загруженные шрифты живут, пока открыта страница.</p>
+
+          <div class="btns">
+            <label class="btn" for="file">Выбрать картинку</label>
+            <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/*" hidden>
+            <button class="btn" id="rmimg" type="button">Убрать картинку</button>
+          </div>
+          <fieldset id="imgAdj">
+            <div class="imgname" id="imgname"></div>
+            <label class="f"><span class="t">Как вставить</span>
+              <select id="imode">
+                <option value="cover">Обрезать по клетке</option>
+                <option value="contain">Вписать целиком</option>
+                <option value="stretch">Растянуть</option>
+              </select>
+            </label>
+            <label class="f"><span class="t">Масштаб <output id="izout"></output></span><input id="iz" type="range" min="100" max="400" step="1"></label>
+            <label class="f"><span class="t">Сдвиг по горизонтали</span><input id="ix" type="range" min="0" max="100" step="1"></label>
+            <label class="f"><span class="t">Сдвиг по вертикали</span><input id="iy" type="range" min="0" max="100" step="1"></label>
+          </fieldset>
+        </fieldset>
+      </section>
+
+      <section>
+        <h2>Заливка и рамка</h2>
+        <p class="note">Применяется ко всем выбранным клеткам. Чтобы оформить всё сразу, нажми «Выбрать все» или Ctrl+A.</p>
+        <div class="row">
+          <label class="chk"><input id="fillOn" type="checkbox"> Заливка</label>
+          <input id="fill" type="color" aria-label="Цвет заливки">
+        </div>
+        <label class="chk"><input id="frameOn" type="checkbox"> Мини-рамка внутри клетки</label>
+        <div class="row">
+          <label class="f"><span class="t">Отступ от края <output id="fiout"></output></span><input id="fi" type="range" min="0" max="120" step="1"></label>
+          <label class="f"><span class="t">Толщина <output id="fwout"></output></span><input id="fw" type="range" min="1" max="30" step="1"></label>
+        </div>
+        <div class="row">
+          <label class="f"><span class="t">Скругление <output id="frout"></output></span><input id="fr" type="range" min="0" max="120" step="1"></label>
+          <label class="f"><span class="t">Цвет рамки</span><input id="fc" type="color"></label>
+        </div>
+        <label class="f"><span class="t">Плотность линии рамки <output id="faout"></output></span><input id="fa" type="range" min="0" max="100" step="1"></label>
+        <label class="chk"><input id="foOn" type="checkbox"> Залить снаружи рамки</label>
+        <div class="row">
+          <label class="f"><span class="t">Цвет заливки снаружи</span><input id="foc" type="color"></label>
+          <label class="f"><span class="t">Плотность <output id="foaout"></output></span><input id="foa" type="range" min="0" max="100" step="1"></label>
+        </div>
+        <p class="note">Плотность 100% — сплошной цвет, меньше — прозрачнее, 0% — невидимо.</p>
+      </section>
+
+      <section>
+        <h2>Сохранение</h2>
+        <div class="row">
+          <label class="f"><span class="t">Масштаб файла</span>
+            <select id="escale">
+              <option value="1">×1</option>
+              <option value="2" selected>×2</option>
+              <option value="3">×3</option>
+            </select>
+          </label>
+          <label class="f"><span class="t">Имя файла</span><input id="fname" type="text" value="сетка" maxlength="60"></label>
+        </div>
+        <button class="btn primary" id="export" type="button">Сохранить PNG</button>
+        <div class="fallback" id="fallback" hidden>
+          <p class="note">Прямое сохранение здесь недоступно. Нажми на картинку и удерживай (или правая кнопка мыши, «Сохранить изображение как…»).</p>
+          <img id="fbimg" alt="Готовая сетка">
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const FONTS = {
+  sans:'Inter, "Segoe UI", system-ui, sans-serif',
+  serif:'Georgia, "Times New Roman", serif',
+  mono:'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+  hand:'"Comic Sans MS", "Marker Felt", "Bradley Hand", cursive',
+  playfair:'"Playfair Display", Georgia, serif',
+  slab:'"Roboto Slab", Georgia, serif',
+  oswald:'Oswald, "Arial Narrow", sans-serif',
+  russo:'"Russo One", Impact, sans-serif',
+  comfortaa:'Comfortaa, system-ui, sans-serif',
+  pacifico:'Pacifico, cursive',
+  lobster:'Lobster, cursive',
+  caveat:'Caveat, cursive',
+  marck:'"Marck Script", cursive',
+  amatic:'"Amatic SC", cursive',
+  pixel:'"Press Start 2P", monospace',
+  robotomono:'"Roboto Mono", monospace'
+};
+const DEF = {
+  text:'', auto:true, fs:48, tc:'#111111', bold:false, font:'sans',
+  fillOn:false, fill:'#ffe9a8',
+  frameOn:false, fi:12, fw:2, fc:'#1a1a1a', fr:0, fa:100,
+  foOn:false, foc:'#ffd166', foa:100,
+  img:null
+};
+
+/* ---------- state ---------- */
+let S = {
+  rows:3, cols:3, cw:240, ch:240, sq:true,
+  lw:3, lc:'#1a1a1a', bg:'#ffffff', outer:false, transp:false,
+  ovOn:false, ovc:'#000000', ova:30,
+  blocks:{}, nid:1
+};
+const imgs = new Map();           // key -> {el,w,h,name}
+let imgSeq = 1, fontSeq = 1;
+const fontReq = new Set();
+let owner = [];                   // owner[r][c] -> block id | null
+let anchor = {r:1,c:1}, head = {r:1,c:1};
+let sel = {r1:1,c1:1,r2:1,c2:1};
+let fit = true, zoom = 1, rangeMode = false;
+const U = [], R = [];
+let lastKey = null, lastTime = 0;
+
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+
+/* ---------- helpers ---------- */
+function newBlock(r,c,rs,cs){
+  return Object.assign({id:'b'+(S.nid++), r, c, rs:rs||1, cs:cs||1}, JSON.parse(JSON.stringify(DEF)));
+}
+function hasContent(b){ return b.text !== '' || !!b.img || b.fillOn || b.frameOn; }
+function rebuild(){
+  owner = Array.from({length:S.rows}, () => Array(S.cols).fill(null));
+  for(const b of Object.values(S.blocks)){
+    for(let r=b.r; r<b.r+b.rs; r++) for(let c=b.c; c<b.c+b.cs; c++){
+      if(r<S.rows && c<S.cols) owner[r][c] = b.id;
+    }
+  }
+}
+function blockAt(r,c){ const id = owner[r] && owner[r][c]; return id ? S.blocks[id] : null; }
+function prune(b){ if(b && b.rs===1 && b.cs===1 && !hasContent(b)) delete S.blocks[b.id]; }
+function blocksIn(s){
+  return Object.values(S.blocks).filter(b => b.r>=s.r1 && b.c>=s.c1 && b.r+b.rs-1<=s.r2 && b.c+b.cs-1<=s.c2);
+}
+function normSel(a,b){ return {r1:Math.min(a.r,b.r), c1:Math.min(a.c,b.c), r2:Math.max(a.r,b.r), c2:Math.max(a.c,b.c)}; }
+function expand(s){
+  s = Object.assign({}, s);
+  let changed = true;
+  while(changed){
+    changed = false;
+    for(const b of Object.values(S.blocks)){
+      const br2 = b.r+b.rs-1, bc2 = b.c+b.cs-1;
+      const hit = !(b.r>s.r2 || br2<s.r1 || b.c>s.c2 || bc2<s.c1);
+      if(!hit) continue;
+      const n = {r1:Math.min(s.r1,b.r), c1:Math.min(s.c1,b.c), r2:Math.max(s.r2,br2), c2:Math.max(s.c2,bc2)};
+      if(n.r1!==s.r1 || n.c1!==s.c1 || n.r2!==s.r2 || n.c2!==s.c2){ s = n; changed = true; }
+    }
+  }
+  return s;
+}
+function target(){
+  const {r1,c1,r2,c2} = sel;
+  const b = blockAt(r1,c1);
+  if(r1===r2 && c1===c2) return b ? {b, r:b.r, c:b.c, rs:b.rs, cs:b.cs} : {b:null, r:r1, c:c1, rs:1, cs:1};
+  if(b && b.r===r1 && b.c===c1 && b.r+b.rs-1===r2 && b.c+b.cs-1===c2) return {b, r:b.r, c:b.c, rs:b.rs, cs:b.cs};
+  return null;
+}
+function ensure(t){
+  if(t.b) return t.b;
+  const b = newBlock(t.r, t.c, 1, 1);
+  S.blocks[b.id] = b;
+  return b;
+}
+function plural(n){
+  const a = n%10, b = n%100;
+  if(a===1 && b!==11) return 'клетка';
+  if(a>=2 && a<=4 && (b<12 || b>14)) return 'клетки';
+  return 'клеток';
+}
+function say(m){
+  const s = $('status'); s.textContent = m;
+  clearTimeout(say.t); say.t = setTimeout(() => { s.textContent = ''; }, 5000);
+}
+function setVal(el,v){ v = String(v); if(el.value !== v) el.value = v; }
+function setChk(el,v){ el.checked = !!v; }
+
+/* ---------- history ---------- */
+function snap(){ return JSON.stringify(S); }
+function checkpoint(key){
+  const now = Date.now();
+  if(key && key===lastKey && now-lastTime < 1200){ lastTime = now; return; }
+  U.push(snap()); if(U.length>100) U.shift();
+  R.length = 0; lastKey = key || null; lastTime = now;
+}
+function restore(json){
+  S = JSON.parse(json);
+  lastKey = null;
+  syncAll();
+}
+function undo(){ if(!U.length) return; R.push(snap()); restore(U.pop()); }
+function redo(){ if(!R.length) return; U.push(snap()); restore(R.pop()); }
+
+/* ---------- selection ---------- */
+function clampCell(p){ return {r:clamp(p.r,0,S.rows-1), c:clamp(p.c,0,S.cols-1)}; }
+function select(a,h){
+  anchor = clampCell(a); head = clampCell(h);
+  sel = expand(normSel(anchor, head));
+  syncCellUI(); syncButtons(); draw();
+}
+function refresh(){
+  rebuild();
+  anchor = clampCell(anchor); head = clampCell(head);
+  sel = expand(normSel(anchor, head));
+  syncCellUI(); syncButtons(); draw();
+}
+
+/* ---------- geometry & rendering ---------- */
+function metrics(){
+  const m = S.outer ? S.lw/2 : 0;
+  return {m, W:S.cols*S.cw + 2*m, H:S.rows*S.ch + 2*m};
+}
+function wrap(c2, text, maxW){
+  const out = [];
+  for(const para of text.split('\n')){
+    const words = para.split(/\s+/).filter(Boolean);
+    if(!words.length){ out.push(''); continue; }
+    let line = '';
+    for(let w of words){
+      while(c2.measureText(w).width > maxW && w.length > 1){
+        let n = w.length - 1;
+        while(n > 1 && c2.measureText(w.slice(0,n)).width > maxW) n--;
+        if(line){ out.push(line); line = ''; }
+        out.push(w.slice(0,n)); w = w.slice(n);
+      }
+      const test = line ? line + ' ' + w : w;
+      if(!line || c2.measureText(test).width <= maxW) line = test;
+      else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+function fontStr(b,size){ return (b.bold ? '700 ' : '400 ') + size + 'px ' + (FONTS[b.font] || FONTS.sans); }
+function ensureFont(b){
+  if(!document.fonts || !document.fonts.load) return;
+  const fs = fontStr(b, 32), key = fs + '|' + b.text;
+  if(fontReq.has(key)) return;
+  let ok = true;
+  try{ ok = document.fonts.check(fs, b.text); }catch(e){ ok = true; }
+  if(ok) return;
+  fontReq.add(key);
+  document.fonts.load(fs, b.text).then(() => draw(), () => {});
+}
+function rrect(c2,x,y,w,h,r){
+  c2.moveTo(x+r, y);
+  c2.arcTo(x+w, y, x+w, y+h, r);
+  c2.arcTo(x+w, y+h, x, y+h, r);
+  c2.arcTo(x, y+h, x, y, r);
+  c2.arcTo(x, y, x+w, y, r);
+  c2.closePath();
+}
+function fitFont(c2,b,aw,ah){
+  let lo = 6, hi = Math.max(6, Math.min(300, ah)), best = lo;
+  for(let i=0; i<14; i++){
+    const mid = (lo+hi)/2;
+    c2.font = fontStr(b, mid);
+    const lines = wrap(c2, b.text, aw);
+    const th = lines.length * mid * 1.2;
+    let mw = 0; for(const l of lines) mw = Math.max(mw, c2.measureText(l).width);
+    if(th <= ah && mw <= aw){ best = mid; lo = mid; } else hi = mid;
+  }
+  return best;
+}
+function drawImg(c2,im,o,x,y,w,h){
+  c2.save(); c2.beginPath(); c2.rect(x,y,w,h); c2.clip();
+  c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = 'high';
+  const iw = im.w, ih = im.h;
+  if(o.mode === 'stretch'){
+    c2.drawImage(im.el, x, y, w, h);
+  } else if(o.mode === 'contain'){
+    const s = Math.min(w/iw, h/ih), dw = iw*s, dh = ih*s;
+    c2.drawImage(im.el, x+(w-dw)/2, y+(h-dh)/2, dw, dh);
+  } else {
+    const s = Math.max(w/iw, h/ih) * o.zoom, dw = iw*s, dh = ih*s;
+    c2.drawImage(im.el, x+(w-dw)*o.px, y+(h-dh)*o.py, dw, dh);
+  }
+  c2.restore();
+}
+function render(c2,k,ui,uiScale){
+  const {m,W,H} = metrics();
+  c2.save();
+  c2.setTransform(k,0,0,k,0,0);
+  c2.clearRect(0,0,W,H);
+  if(!S.transp){ c2.fillStyle = S.bg; c2.fillRect(0,0,W,H); }
+  c2.translate(m,m);
+  const cw = S.cw, ch = S.ch, Rr = S.rows, Cc = S.cols;
+  const blocks = Object.values(S.blocks);
+
+  for(const b of blocks){
+    const x = b.c*cw, y = b.r*ch, w = b.cs*cw, h = b.rs*ch;
+    if(b.fillOn){ c2.fillStyle = b.fill; c2.fillRect(x,y,w,h); }
+    if(b.img){ const im = imgs.get(b.img.key); if(im) drawImg(c2, im, b.img, x, y, w, h); }
+    if(b.frameOn && b.foOn && b.foa > 0){
+      const iw2 = w - 2*b.fi, ih2 = h - 2*b.fi;
+      c2.save();
+      c2.globalAlpha = b.foa/100; c2.fillStyle = b.foc;
+      c2.beginPath(); c2.rect(x, y, w, h);
+      if(iw2 > 0 && ih2 > 0) rrect(c2, x+b.fi, y+b.fi, iw2, ih2, Math.min(b.fr + b.fw/2, iw2/2, ih2/2));
+      c2.fill('evenodd');
+      c2.restore();
+    }
+  }
+
+  if(S.lw > 0){
+    c2.beginPath();
+    for(let c=0; c<=Cc; c++){
+      const edge = (c===0 || c===Cc);
+      if(edge && !S.outer) continue;
+      const x = c*cw; let start = -1;
+      for(let r=0; r<=Rr; r++){
+        let on = false;
+        if(r < Rr) on = edge || !(owner[r][c-1] && owner[r][c-1] === owner[r][c]);
+        if(on && start < 0) start = r;
+        if(!on && start >= 0){ c2.moveTo(x, start*ch); c2.lineTo(x, r*ch); start = -1; }
+      }
+    }
+    for(let r=0; r<=Rr; r++){
+      const edge = (r===0 || r===Rr);
+      if(edge && !S.outer) continue;
+      const y = r*ch; let start = -1;
+      for(let c=0; c<=Cc; c++){
+        let on = false;
+        if(c < Cc) on = edge || !(owner[r-1][c] && owner[r-1][c] === owner[r][c]);
+        if(on && start < 0) start = c;
+        if(!on && start >= 0){ c2.moveTo(start*cw, y); c2.lineTo(c*cw, y); start = -1; }
+      }
+    }
+    c2.lineWidth = S.lw; c2.strokeStyle = S.lc; c2.lineCap = 'square';
+    c2.stroke();
+  }
+
+  for(const b of blocks){
+    if(!b.frameOn) continue;
+    const x = b.c*cw, y = b.r*ch, w = b.cs*cw, h = b.rs*ch;
+    const off = b.fi + b.fw/2, fw2 = w - 2*off, fh2 = h - 2*off;
+    if(fw2 <= 0 || fh2 <= 0) continue;
+    c2.beginPath();
+    rrect(c2, x+off, y+off, fw2, fh2, Math.min(b.fr, fw2/2, fh2/2));
+    c2.save();
+    c2.globalAlpha = b.fa/100;
+    c2.lineWidth = b.fw; c2.strokeStyle = b.fc; c2.lineJoin = 'miter';
+    c2.stroke();
+    c2.restore();
+  }
+
+  for(const b of blocks){
+    if(!b.text) continue;
+    if(ui) ensureFont(b);
+    const x = b.c*cw, y = b.r*ch, w = b.cs*cw, h = b.rs*ch;
+    let pad = Math.max(6, Math.min(w,h)*0.08);
+    if(b.frameOn) pad = Math.max(pad, b.fi + b.fw + 6);
+    const aw = Math.max(10, w - 2*pad), ah = Math.max(10, h - 2*pad);
+    c2.save(); c2.beginPath(); c2.rect(x,y,w,h); c2.clip();
+    const size = b.auto ? fitFont(c2, b, aw, ah) : b.fs;
+    c2.font = fontStr(b, size);
+    c2.fillStyle = b.tc; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+    const lines = wrap(c2, b.text, aw), lh = size*1.2;
+    const y0 = y + h/2 - (lines.length-1)*lh/2;
+    for(let i=0; i<lines.length; i++) c2.fillText(lines[i], x + w/2, y0 + i*lh);
+    c2.restore();
+  }
+
+  if(S.ovOn && S.ova > 0){
+    c2.save();
+    c2.setTransform(k,0,0,k,0,0);
+    c2.globalAlpha = S.ova/100; c2.fillStyle = S.ovc;
+    c2.fillRect(0,0,W,H);
+    c2.restore();
+  }
+
+  if(ui){
+    const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f5bff';
+    const x = sel.c1*cw, y = sel.r1*ch, w = (sel.c2-sel.c1+1)*cw, h = (sel.r2-sel.r1+1)*ch;
+    const lw = 2/uiScale;
+    c2.globalAlpha = 0.14; c2.fillStyle = acc; c2.fillRect(x,y,w,h); c2.globalAlpha = 1;
+    c2.strokeStyle = acc; c2.lineWidth = lw; c2.setLineDash([]);
+    c2.strokeRect(x+lw/2, y+lw/2, w-lw, h-lw);
+  }
+  c2.restore();
+}
+
+let lastStageW = 0;
+function fitZoom(W,H){
+  const availW = Math.max(120, stage.clientWidth - 40);
+  const wide = window.matchMedia('(min-width: 881px)').matches;
+  const availH = wide ? Math.max(280, window.innerHeight - 230) : Math.max(300, window.innerHeight*0.6);
+  return Math.max(0.05, Math.min(1, availW/W, availH/H));
+}
+function draw(){
+  const {W,H} = metrics();
+  const dpr = window.devicePixelRatio || 1;
+  const z = fit ? fitZoom(W,H) : zoom;
+  if(fit) zoom = z;
+  lastStageW = stage.clientWidth;
+  let k = Math.min(z*dpr, 8192/Math.max(W,H));
+  cv.width = Math.max(1, Math.round(W*k));
+  cv.height = Math.max(1, Math.round(H*k));
+  cv.style.width = (W*z) + 'px';
+  cv.style.height = (H*z) + 'px';
+  cv.classList.toggle('transp', S.transp);
+  render(ctx, k, true, z);
+  $('zl').textContent = Math.round(z*100) + '%';
+}
+
+/* ---------- UI sync ---------- */
+function syncGridUI(){
+  setVal($('cols'), S.cols); setVal($('rows'), S.rows);
+  setVal($('cw'), S.cw); setVal($('ch'), S.ch); setChk($('sq'), S.sq);
+}
+function syncLineUI(){
+  setVal($('lw'), S.lw); setVal($('lwn'), S.lw);
+  setVal($('lc'), S.lc); setVal($('bgc'), S.bg);
+  setChk($('outer'), S.outer); setChk($('transp'), S.transp);
+  setChk($('ovOn'), S.ovOn); setVal($('ovc'), S.ovc); setVal($('ova'), S.ova);
+  $('ovout').textContent = S.ova + '%';
+}
+function syncCellUI(){
+  const t = target(), b = t && t.b, v = b || DEF;
+  $('cellFs').disabled = !t;
+  setVal($('text'), v.text);
+  setChk($('auto'), v.auto);
+  setVal($('fs'), v.fs); $('fsout').textContent = Math.round(v.fs) + ' px';
+  $('fs').disabled = !!v.auto;
+  setVal($('tc'), v.tc); setVal($('font'), v.font); setChk($('bold'), v.bold);
+  syncStyleUI();
+  const im = b && b.img, meta = im && imgs.get(im.key);
+  $('imgAdj').disabled = !im;
+  $('rmimg').disabled = !im;
+  setVal($('imode'), im ? im.mode : 'cover');
+  setVal($('iz'), im ? Math.round(im.zoom*100) : 100);
+  $('izout').textContent = im ? '×' + im.zoom.toFixed(2) : '';
+  setVal($('ix'), im ? Math.round(im.px*100) : 50);
+  setVal($('iy'), im ? Math.round(im.py*100) : 50);
+  const cover = !im || im.mode === 'cover';
+  $('iz').disabled = !cover; $('ix').disabled = !cover; $('iy').disabled = !cover;
+  $('imgname').textContent = meta ? meta.name + ' (' + meta.w + '×' + meta.h + ')' : '';
+}
+function syncStyleUI(){
+  const v = blockAt(sel.r1, sel.c1) || DEF;
+  setChk($('fillOn'), v.fillOn); setVal($('fill'), v.fill);
+  setChk($('frameOn'), v.frameOn);
+  setVal($('fi'), v.fi); setVal($('fw'), v.fw); setVal($('fr'), v.fr); setVal($('fc'), v.fc);
+  $('fiout').textContent = v.fi + ' px'; $('fwout').textContent = v.fw + ' px'; $('frout').textContent = v.fr + ' px';
+  setVal($('fa'), v.fa); $('faout').textContent = v.fa + '%';
+  setChk($('foOn'), v.foOn); setVal($('foc'), v.foc);
+  setVal($('foa'), v.foa); $('foaout').textContent = v.foa + '%';
+}
+function syncButtons(){
+  const t = target();
+  const rows = sel.r2-sel.r1+1, cols = sel.c2-sel.c1+1, area = rows*cols;
+  const inside = blocksIn(sel);
+  $('merge').disabled = !(area > 1 && !(t && t.b));
+  $('unmerge').disabled = !inside.some(b => b.rs*b.cs > 1);
+  $('clear').disabled = !inside.some(hasContent);
+  $('undo').disabled = !U.length; $('redo').disabled = !R.length;
+  const rr = (sel.r1+1) + (rows>1 ? '–' + (sel.r2+1) : '');
+  const cc = (sel.c1+1) + (cols>1 ? '–' + (sel.c2+1) : '');
+  let txt;
+  if(t && t.rs*t.cs === 1) txt = 'Клетка: строка ' + rr + ', столбец ' + cc;
+  else if(t) txt = 'Объединённая клетка ' + t.cs + '×' + t.rs + ': строки ' + rr + ', столбцы ' + cc;
+  else txt = 'Выбрано: ' + area + ' ' + plural(area) + ' (строки ' + rr + ', столбцы ' + cc + '). Объедини их или выбери одну клетку, чтобы добавить текст и картинку.';
+  $('selinfo').textContent = txt;
+}
+function syncAll(){
+  rebuild();
+  anchor = clampCell(anchor); head = clampCell(head);
+  sel = expand(normSel(anchor, head));
+  syncGridUI(); syncLineUI(); syncCellUI(); syncButtons(); draw();
+}
+
+/* ---------- actions ---------- */
+function applyGrid(){
+  for(const b of Object.values(S.blocks)){
+    if(b.r >= S.rows || b.c >= S.cols){ delete S.blocks[b.id]; continue; }
+    b.rs = Math.min(b.rs, S.rows - b.r); b.cs = Math.min(b.cs, S.cols - b.c);
+  }
+  refresh();
+}
+function merge(){
+  if($('merge').disabled) return;
+  checkpoint();
+  const {r1,c1,r2,c2} = sel;
+  const covered = blocksIn(sel).sort((a,b) => a.r-b.r || a.c-b.c);
+  const donor = covered.find(hasContent) || null;
+  for(const b of covered) delete S.blocks[b.id];
+  const nb = newBlock(r1, c1, r2-r1+1, c2-c1+1);
+  if(donor){
+    for(const k of ['text','auto','fs','tc','bold','font','fillOn','fill','frameOn','fi','fw','fc','fr','fa','foOn','foc','foa']) nb[k] = donor[k];
+    nb.img = donor.img ? Object.assign({}, donor.img) : null;
+  }
+  S.blocks[nb.id] = nb;
+  refresh();
+}
+function unmerge(){
+  const list = blocksIn(sel).filter(b => b.rs*b.cs > 1);
+  if(!list.length) return;
+  checkpoint();
+  for(const b of list){ b.rs = 1; b.cs = 1; prune(b); }
+  refresh();
+}
+function clearContent(){
+  const list = blocksIn(sel).filter(hasContent);
+  if(!list.length) return;
+  checkpoint();
+  for(const b of list){ b.text = ''; b.img = null; b.fillOn = false; b.frameOn = false; b.foOn = false; prune(b); }
+  refresh();
+}
+function setProps(obj, ck){
+  const t = target(); if(!t) return;
+  checkpoint(ck || Object.keys(obj).join());
+  const b = ensure(t);
+  Object.assign(b, obj);
+  prune(b);
+  refresh();
+}
+function setMulti(obj, ck){
+  checkpoint(ck || Object.keys(obj).join());
+  const seen = new Map();
+  for(let r=sel.r1; r<=sel.r2; r++) for(let c=sel.c1; c<=sel.c2; c++){
+    let b = blockAt(r,c);
+    if(!b){ b = newBlock(r, c, 1, 1); S.blocks[b.id] = b; owner[r][c] = b.id; }
+    seen.set(b.id, b);
+  }
+  for(const b of seen.values()) Object.assign(b, obj);
+  for(const b of Object.values(S.blocks)) prune(b);
+  refresh();
+}
+function selectAll(){ select({r:0,c:0}, {r:S.rows-1, c:S.cols-1}); }
+async function addFontFile(file){
+  if(!/\.(ttf|otf|woff2?)$/i.test(file.name || '')){ say('Нужен файл шрифта: TTF, OTF, WOFF или WOFF2.'); return; }
+  const key = 'u' + (fontSeq++), family = 'gridfont-' + key;
+  const label = (file.name || 'шрифт').replace(/\.[^.]+$/, '');
+  try{
+    const buf = await file.arrayBuffer();
+    const face = new FontFace(family, buf);
+    await face.load();
+    document.fonts.add(face);
+  }catch(e){ say('Не удалось прочитать этот шрифт.'); return; }
+  FONTS[key] = '"' + family + '", sans-serif';
+  let grp = $('customGroup');
+  if(!grp){
+    grp = document.createElement('optgroup'); grp.id = 'customGroup'; grp.label = 'Свои шрифты';
+    $('font').appendChild(grp);
+  }
+  const o = document.createElement('option');
+  o.value = key; o.textContent = label; o.style.fontFamily = FONTS[key];
+  grp.appendChild(o);
+  if(target()){ setProps({font:key}, 'font'); say('Шрифт «' + label + '» добавлен и применён к клетке.'); }
+  else say('Шрифт «' + label + '» добавлен. Выбери одну клетку, чтобы применить его.');
+}
+function setImg(key, val){
+  const t = target(); const b = t && t.b;
+  if(!b || !b.img) return;
+  checkpoint('img' + key);
+  b.img[key] = val;
+  syncCellUI(); draw();
+}
+async function setImageFromFile(file){
+  if(!file || !/^image\//.test(file.type)){ say('Нужен файл-картинка: PNG, JPG или WebP.'); return; }
+  const t = target();
+  if(!t){ say('Выбери одну клетку или объединённую, чтобы вставить картинку.'); return; }
+  const url = URL.createObjectURL(file);
+  const el = new Image();
+  try{
+    await new Promise((res,rej) => { el.onload = res; el.onerror = rej; el.src = url; });
+  }catch(e){ say('Не удалось открыть эту картинку.'); return; }
+  const key = 'i' + (imgSeq++);
+  imgs.set(key, {el, w:el.naturalWidth || 300, h:el.naturalHeight || 300, name:file.name || 'картинка'});
+  const t2 = target(); if(!t2) return;
+  checkpoint();
+  const b = ensure(t2);
+  b.img = {key, mode:'cover', zoom:1, px:0.5, py:0.5};
+  refresh();
+  say('Картинка вставлена и обрезана по клетке.');
+}
+
+/* ---------- export ---------- */
+async function exportPng(){
+  try{
+    await Promise.all(Object.values(S.blocks).filter(b => b.text)
+      .map(b => document.fonts.load(fontStr(b, 32), b.text)));
+  }catch(e){}
+  const {W,H} = metrics();
+  let k = parseInt($('escale').value, 10) || 2;
+  k = Math.min(k, 8000/Math.max(W,H));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(W*k)); c.height = Math.max(1, Math.round(H*k));
+  render(c.getContext('2d'), k, false, 1);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  if(!blob){ say('Не получилось собрать PNG.'); return; }
+  const base = ($('fname').value || 'сетка').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'сетка';
+  const name = base + '.png';
+  let dl = null;
+  try{ dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; }catch(e){ dl = null; }
+  if(dl){
+    try{
+      await dl.save({filename:name, data:blob});
+      say('PNG сохранён: ' + c.width + '×' + c.height + ' px.');
+      return;
+    }catch(err){
+      if(err && err.code === 'declined'){ say('Сохранение отменено.'); return; }
+    }
+  }
+  const fb = $('fallback'), img = $('fbimg');
+  if(img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+  const u = URL.createObjectURL(blob);
+  img.dataset.url = u; img.src = u; fb.hidden = false;
+  fb.scrollIntoView({block:'nearest'});
+}
+
+/* ---------- events: canvas ---------- */
+function cellFromEvent(e){
+  const rect = cv.getBoundingClientRect(), {m,W,H} = metrics();
+  const lx = (e.clientX - rect.left) * (W/rect.width) - m;
+  const ly = (e.clientY - rect.top) * (H/rect.height) - m;
+  return {r:clamp(Math.floor(ly/S.ch), 0, S.rows-1), c:clamp(Math.floor(lx/S.cw), 0, S.cols-1)};
+}
+let dragging = false, touchStart = null;
+cv.addEventListener('pointerdown', e => {
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  const cell = cellFromEvent(e);
+  if(e.pointerType === 'touch'){ touchStart = {x:e.clientX, y:e.clientY, cell}; return; }
+  cv.focus({preventScroll:true});
+  if(e.shiftKey || rangeMode){ select(anchor, cell); return; }
+  anchor = cell; head = cell; select(anchor, head);
+  dragging = true;
+  try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+});
+cv.addEventListener('pointermove', e => {
+  if(!dragging) return;
+  const cell = cellFromEvent(e);
+  if(cell.r !== head.r || cell.c !== head.c) select(anchor, cell);
+});
+cv.addEventListener('pointerup', e => {
+  dragging = false;
+  if(touchStart && e.pointerType === 'touch'){
+    if(Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) < 10){
+      if(rangeMode) select(anchor, touchStart.cell); else select(touchStart.cell, touchStart.cell);
+    }
+    touchStart = null;
+  }
+});
+cv.addEventListener('pointercancel', () => { dragging = false; touchStart = null; });
+
+stage.addEventListener('dragover', e => {
+  if(e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')){
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('drop');
+  }
+});
+stage.addEventListener('dragleave', e => { if(e.target === stage) stage.classList.remove('drop'); });
+stage.addEventListener('drop', e => {
+  stage.classList.remove('drop');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(!f) return;
+  e.preventDefault();
+  if(e.target === cv){ const cell = cellFromEvent(e); select(cell, cell); }
+  if(/\.(ttf|otf|woff2?)$/i.test(f.name || '')) addFontFile(f);
+  else setImageFromFile(f);
+});
+document.addEventListener('paste', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if(tag === 'textarea' || (tag === 'input' && ['text','number'].includes(e.target.type))) return;
+  const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+  const it = items.find(i => /^image\//.test(i.type));
+  if(it){ e.preventDefault(); setImageFromFile(it.getAsFile()); }
+});
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  const textual = tag === 'textarea' || (tag === 'input' && ['text','number'].includes(e.target.type));
+  const inForm = ['input','textarea','select','button'].includes(tag);
+  if((e.ctrlKey || e.metaKey) && !textual){
+    const k = e.key.toLowerCase();
+    if(k === 'z'){ e.preventDefault(); if(e.shiftKey) redo(); else undo(); return; }
+    if(k === 'y'){ e.preventDefault(); redo(); return; }
+  }
+  if(inForm) return;
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'){ e.preventDefault(); selectAll(); return; }
+  const dirs ={ArrowLeft:[0,-1], ArrowRight:[0,1], ArrowUp:[-1,0], ArrowDown:[1,0]};
+  const d = dirs[e.key];
+  if(d){
+    e.preventDefault();
+    let nr = head.r, nc = head.c;
+    if(d[1] > 0) nc = sel.c2 + 1; else if(d[1] < 0) nc = sel.c1 - 1;
+    if(d[0] > 0) nr = sel.r2 + 1; else if(d[0] < 0) nr = sel.r1 - 1;
+    const cell = clampCell({r:nr, c:nc});
+    if(e.shiftKey) select(anchor, cell); else select(cell, cell);
+    return;
+  }
+  if(e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); clearContent(); }
+});
+
+/* ---------- events: panel ---------- */
+$('undo').addEventListener('click', undo);
+$('redo').addEventListener('click', redo);
+$('merge').addEventListener('click', merge);
+$('unmerge').addEventListener('click', unmerge);
+$('clear').addEventListener('click', clearContent);
+$('export').addEventListener('click', exportPng);
+$('export2').addEventListener('click', exportPng);
+$('rangeMode').addEventListener('change', e => { rangeMode = e.target.checked; });
+
+function onGrid(){
+  const cols = parseInt($('cols').value, 10), rows = parseInt($('rows').value, 10);
+  if(!(cols >= 1 && rows >= 1)) return;
+  checkpoint('grid');
+  S.cols = clamp(cols,1,40); S.rows = clamp(rows,1,40);
+  applyGrid();
+}
+$('cols').addEventListener('input', onGrid);
+$('rows').addEventListener('input', onGrid);
+['cols','rows'].forEach(id => $(id).addEventListener('change', () => syncGridUI()));
+$('cw').addEventListener('input', () => {
+  const v = parseInt($('cw').value, 10); if(!(v >= 20)) return;
+  checkpoint('size'); S.cw = clamp(v,20,800);
+  if(S.sq){ S.ch = S.cw; setVal($('ch'), S.ch); }
+  refresh();
+});
+$('ch').addEventListener('input', () => {
+  const v = parseInt($('ch').value, 10); if(!(v >= 20)) return;
+  checkpoint('size'); S.ch = clamp(v,20,800);
+  if(S.sq){ S.cw = S.ch; setVal($('cw'), S.cw); }
+  refresh();
+});
+['cw','ch'].forEach(id => $(id).addEventListener('change', () => syncGridUI()));
+$('sq').addEventListener('change', e => {
+  checkpoint(); S.sq = e.target.checked;
+  if(S.sq){ S.ch = S.cw; setVal($('ch'), S.ch); }
+  refresh();
+});
+
+function setLw(v){
+  v = clamp(Math.round(v), 0, 40);
+  checkpoint('lw'); S.lw = v;
+  setVal($('lw'), v); setVal($('lwn'), v);
+  refresh();
+}
+$('lw').addEventListener('input', e => setLw(+e.target.value));
+$('lwn').addEventListener('input', e => { const n = parseFloat(e.target.value); if(!isNaN(n)) setLw(n); });
+$('lwn').addEventListener('change', () => syncLineUI());
+$('lc').addEventListener('input', e => { checkpoint('lc'); S.lc = e.target.value; draw(); });
+$('bgc').addEventListener('input', e => { checkpoint('bg'); S.bg = e.target.value; draw(); });
+$('outer').addEventListener('change', e => { checkpoint(); S.outer = e.target.checked; refresh(); });
+$('transp').addEventListener('change', e => { checkpoint(); S.transp = e.target.checked; draw(); });
+
+$('text').addEventListener('input', e => setProps({text:e.target.value}, 'text'));
+$('auto').addEventListener('change', e => setProps({auto:e.target.checked}, 'auto'));
+$('fs').addEventListener('input', e => setProps({fs:+e.target.value}, 'fs'));
+$('tc').addEventListener('input', e => setProps({tc:e.target.value}, 'tc'));
+$('font').addEventListener('change', e => setProps({font:e.target.value}, 'font'));
+$('bold').addEventListener('change', e => setProps({bold:e.target.checked}, 'bold'));
+$('fillOn').addEventListener('change', e => setMulti({fillOn:e.target.checked}, 'fillOn'));
+$('fill').addEventListener('input', e => setMulti({fill:e.target.value, fillOn:true}, 'fill'));
+$('frameOn').addEventListener('change', e => setMulti({frameOn:e.target.checked}, 'frameOn'));
+$('fi').addEventListener('input', e => setMulti({fi:+e.target.value, frameOn:true}, 'fi'));
+$('fw').addEventListener('input', e => setMulti({fw:+e.target.value, frameOn:true}, 'fw'));
+$('fr').addEventListener('input', e => setMulti({fr:+e.target.value, frameOn:true}, 'fr'));
+$('fc').addEventListener('input', e => setMulti({fc:e.target.value, frameOn:true}, 'fc'));
+$('fa').addEventListener('input', e => setMulti({fa:+e.target.value, frameOn:true}, 'fa'));
+$('foOn').addEventListener('change', e => setMulti(e.target.checked ? {foOn:true, frameOn:true} : {foOn:false}, 'foOn'));
+$('foc').addEventListener('input', e => setMulti({foc:e.target.value, foOn:true, frameOn:true}, 'foc'));
+$('foa').addEventListener('input', e => setMulti({foa:+e.target.value, foOn:true, frameOn:true}, 'foa'));
+$('selall').addEventListener('click', selectAll);
+$('fontfile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(f) addFontFile(f); });
+$('ovOn').addEventListener('change', e => { checkpoint(); S.ovOn = e.target.checked; draw(); });
+$('ovc').addEventListener('input', e => { checkpoint('ovc'); S.ovc = e.target.value; S.ovOn = true; setChk($('ovOn'), true); draw(); });
+$('ova').addEventListener('input', e => {
+  checkpoint('ova'); S.ova = +e.target.value; S.ovOn = true;
+  setChk($('ovOn'), true); $('ovout').textContent = S.ova + '%'; draw();
+});
+$('rmimg').addEventListener('click', () => setProps({img:null}));
+$('file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if(f) setImageFromFile(f); });
+$('imode').addEventListener('change', e => setImg('mode', e.target.value));
+$('iz').addEventListener('input', e => setImg('zoom', (+e.target.value)/100));
+$('ix').addEventListener('input', e => setImg('px', (+e.target.value)/100));
+$('iy').addEventListener('input', e => setImg('py', (+e.target.value)/100));
+
+/* zoom */
+function setZoom(z){ fit = false; zoom = clamp(z, 0.1, 3); draw(); }
+$('zin').addEventListener('click', () => setZoom(zoom*1.25));
+$('zout').addEventListener('click', () => setZoom(zoom/1.25));
+$('z100').addEventListener('click', () => setZoom(1));
+$('zfit').addEventListener('click', () => { fit = true; draw(); });
+let raf = 0;
+window.addEventListener('resize', () => { if(!fit) return; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); });
+if('ResizeObserver' in window){
+  new ResizeObserver(() => { if(fit && stage.clientWidth !== lastStageW) draw(); }).observe(stage);
+}
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
+
+/* ---------- start ---------- */
+$('font').querySelectorAll('option').forEach(o => { o.style.fontFamily = FONTS[o.value] || ''; });
+anchor = {r:1,c:1}; head = {r:1,c:1};
+syncAll();
+})();
+</script>
+
+</body></html>
